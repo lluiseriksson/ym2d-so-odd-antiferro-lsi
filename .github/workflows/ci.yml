@@ -1,0 +1,41 @@
+name: Verify Lean 4.36.0 and 50-Digit Interval Certificates
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lean-and-python-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan and Lean 4.36.0
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build Lean 4.36.0 and audit axioms (32 theorems, 0 sorryAx/Classical.choice/ofReduceBool)
+        working-directory: lean
+        run: |
+          lake build
+          lake env lean AuditAxioms.lean > audit_axioms_output.txt
+          test "$(wc -l < audit_axioms_output.txt)" -eq 32
+          ! grep -E 'sorryAx|Classical\.choice|ofReduceBool' audit_axioms_output.txt
+          head -n 5 audit_axioms_output.txt
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mpmath and pytest
+        run: python -m pip install --upgrade pip mpmath pytest
+
+      - name: Run 50-digit outward-rounded interval verifier and pytest
+        run: |
+          python scripts/verify_zero_float.py
+          pytest -v -W error tests/
